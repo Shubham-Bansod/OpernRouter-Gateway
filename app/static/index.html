@@ -1,0 +1,169 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f5f5f0">
+  <title>Dynamic LLM Router</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --ink: #19241f;
+      --muted: #758078;
+      --line: #e4e8e1;
+      --green: #28634d;
+      --green-dark: #1e4b3a;
+      --paper: #fff;
+      --canvas: #f5f6f2;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background: var(--canvas);
+      color: var(--ink);
+      font: 15px/1.6 Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+    .topbar {
+      height: 68px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 max(24px, calc((100vw - 1080px) / 2));
+      background: rgba(255,255,255,.8);
+      border-bottom: 1px solid var(--line);
+    }
+    .brand { display: flex; align-items: center; gap: 11px; font-weight: 650; letter-spacing: -.02em; }
+    .brand-mark {
+      display: grid; place-items: center; width: 34px; height: 34px; border-radius: 11px;
+      color: white; background: var(--green); font-size: 17px;
+    }
+    .status { color: var(--muted); font-size: 12px; display: flex; gap: 8px; align-items: center; }
+    .dot { width: 7px; height: 7px; background: #55a77a; border-radius: 50%; }
+    main { width: min(760px, calc(100% - 40px)); margin: 74px auto 80px; }
+    .eyebrow { color: var(--green); font-size: 11px; font-weight: 750; letter-spacing: .14em; text-transform: uppercase; }
+    h1 { margin: 9px 0 10px; font-size: clamp(32px, 5vw, 46px); line-height: 1.12; letter-spacing: -.055em; font-weight: 650; }
+    .intro { margin: 0; color: var(--muted); font-size: 16px; }
+    .composer {
+      margin-top: 34px; padding: 18px; background: var(--paper); border: 1px solid var(--line);
+      border-radius: 17px; box-shadow: 0 12px 35px rgba(32,49,38,.045);
+    }
+    textarea {
+      display: block; resize: vertical; width: 100%; min-height: 112px; border: 0; outline: 0;
+      padding: 3px 2px; color: var(--ink); background: transparent; font: inherit; font-size: 15px;
+    }
+    textarea::placeholder { color: #a0aaa2; }
+    .composer-bottom { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding-top: 13px; border-top: 1px solid #eff1ed; }
+    .hint { color: #89938b; font-size: 12px; }
+    button {
+      display: inline-flex; align-items: center; gap: 9px; border: 0; border-radius: 10px;
+      padding: 11px 16px; color: white; background: var(--green); font: inherit; font-size: 13px; font-weight: 650;
+      cursor: pointer; transition: background .15s, transform .15s;
+    }
+    button:hover { background: var(--green-dark); transform: translateY(-1px); }
+    button:disabled { opacity: .65; cursor: wait; transform: none; }
+    .result { display: none; margin-top: 25px; }
+    .result.visible { display: block; animation: appear .25s ease-out; }
+    @keyframes appear { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+    .result-heading { display: flex; align-items: center; justify-content: space-between; margin: 0 2px 11px; }
+    .result-heading h2 { margin: 0; font-size: 14px; font-weight: 650; }
+    .badge { color: var(--green); background: #eaf3ed; padding: 5px 9px; border-radius: 99px; font-size: 11px; font-weight: 700; }
+    .answer-card { padding: 22px 24px; border: 1px solid var(--line); border-radius: 15px; background: var(--paper); }
+    .answer { white-space: pre-wrap; overflow-wrap: anywhere; }
+    .meta { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 18px; padding-top: 15px; border-top: 1px solid #eff1ed; }
+    .meta-item { color: #66736a; background: #f6f7f4; border-radius: 7px; padding: 5px 9px; font-size: 11px; }
+    .meta-item strong { color: #34483c; font-weight: 650; }
+    .error { display: none; margin-top: 16px; color: #9a3737; background: #fff1ef; border: 1px solid #f2d9d5; border-radius: 10px; padding: 12px 14px; font-size: 13px; }
+    .error.visible { display: block; }
+    @media (max-width: 560px) {
+      .topbar { height: 60px; padding: 0 20px; }
+      main { margin-top: 52px; }
+      .status { font-size: 0; gap: 0; }
+      .status .dot { width: 8px; height: 8px; }
+      .composer { padding: 14px; }
+      .answer-card { padding: 18px; }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand"><span class="brand-mark" aria-hidden="true">↗</span><span>Dynamic LLM Router</span></div>
+    <div class="status"><span class="dot"></span> Ready to route</div>
+  </header>
+  <main>
+    <div class="eyebrow">Your AI workspace</div>
+    <h1>What can I help<br>you think through?</h1>
+    <p class="intro">Ask a question and the router will choose the right model for the job.</p>
+
+    <form class="composer" id="chat-form">
+      <textarea id="query" name="query" placeholder="Ask anything…" aria-label="Your question" required></textarea>
+      <div class="composer-bottom">
+        <span class="hint">Enter a question to get started</span>
+        <button id="submit" type="submit"><span>Get answer</span><span aria-hidden="true">↗</span></button>
+      </div>
+    </form>
+    <div class="error" id="error" role="alert"></div>
+    <section class="result" id="result" aria-live="polite">
+      <div class="result-heading"><h2>Response</h2><span class="badge" id="complexity"></span></div>
+      <div class="answer-card">
+        <div class="answer" id="answer"></div>
+        <div class="meta" id="meta"></div>
+      </div>
+    </section>
+  </main>
+  <script>
+    const form = document.getElementById('chat-form');
+    const query = document.getElementById('query');
+    const button = document.getElementById('submit');
+    const result = document.getElementById('result');
+    const error = document.getElementById('error');
+
+    function metaItem(label, value) {
+      const item = document.createElement('span');
+      item.className = 'meta-item';
+      const strong = document.createElement('strong');
+      strong.textContent = label + ' ';
+      item.append(strong, document.createTextNode(value));
+      return item;
+    }
+
+    form.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      const text = query.value.trim();
+      if (!text) return;
+      button.disabled = true;
+      button.querySelector('span').textContent = 'Thinking…';
+      error.classList.remove('visible');
+      result.classList.remove('visible');
+      try {
+        const response = await fetch('/chat', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ query: text })
+        });
+        if (!response.ok) {
+          let detail = 'The request could not be completed. Please try again.';
+          try { const body = await response.json(); if (body.detail) detail = body.detail; } catch (_) {}
+          throw new Error(detail);
+        }
+        const data = await response.json();
+        document.getElementById('answer').textContent = data.answer || 'No answer was returned.';
+        document.getElementById('complexity').textContent = data.complexity || 'Response';
+        const meta = document.getElementById('meta');
+        meta.replaceChildren(
+          metaItem('Model', data.selected_model || 'Unknown'),
+          metaItem('Tier', data.selected_tier || 'Unknown'),
+          metaItem('Confidence', `${Math.round((Number(data.confidence) || 0) * 100)}%`)
+        );
+        result.classList.add('visible');
+      } catch (err) {
+        error.textContent = err.message || 'Something went wrong. Please try again.';
+        error.classList.add('visible');
+      } finally {
+        button.disabled = false;
+        button.querySelector('span').textContent = 'Get answer';
+      }
+    });
+  </script>
+</body>
+</html>
